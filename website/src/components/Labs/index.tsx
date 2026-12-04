@@ -165,9 +165,7 @@ export default function LabsPage({ data }: { data: LabsData }): ReactNode {
 
   const serviceData = data.services.find((s) => s.id === service) ?? data.services[0];
   const products = SERVICES.find((s) => s.id === serviceData.id)!.products;
-  const availableClouds = CLOUDS.filter(({ id }) => products[id]);
-  const selectedCloud = products[cloud] ? cloud : "aws";
-  const cloudTemplates = templates.filter((t) => t.service === serviceData.id && t.cloud === selectedCloud);
+  const cloudTemplates = templates.filter((t) => t.service === serviceData.id && t.cloud === cloud);
   const template = cloudTemplates.find((t) => t.example === example) ?? cloudTemplates[0] ?? templates[0];
   const templateId = template.id;
   const exampleOrder = (t: LabsTemplate) => {
@@ -255,13 +253,13 @@ export default function LabsPage({ data }: { data: LabsData }): ReactNode {
           <fieldset className={styles.field}>
             <legend className={styles.fieldLabel}>Cloud</legend>
             <div className={styles.segmented}>
-              {availableClouds.map((c) => (
+              {CLOUDS.map((c) => (
                 <button
                   type="button"
                   key={c.id}
                   title={products[c.id]}
-                  aria-pressed={selectedCloud === c.id}
-                  className={`${styles.segment} ${styles.cloud} ${selectedCloud === c.id ? styles.segmentActive : ""}`}
+                  aria-pressed={cloud === c.id}
+                  className={`${styles.segment} ${styles.cloud} ${cloud === c.id ? styles.segmentActive : ""}`}
                   onClick={() => setCloud(c.id)}
                 >
                   {c.label}
@@ -323,7 +321,7 @@ export default function LabsPage({ data }: { data: LabsData }): ReactNode {
           <section className={styles.editorPane} aria-labelledby="labs-editor-title">
             <div className={styles.paneHead}>
               <h2 id="labs-editor-title" className={styles.paneTitle}>
-                main.tf <span className={styles.paneMeta}>· {products[selectedCloud]}</span>
+                main.tf <span className={styles.paneMeta}>· {products[cloud]}</span>
               </h2>
               <div className={styles.paneActions}>
                 {template.sourceUrl && (

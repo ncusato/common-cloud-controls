@@ -32,6 +32,7 @@ export interface ProviderRules<B extends BaseBucket = BaseBucket, T extends Base
   label: string;
   /** Terraform resource-type prefix for this provider, e.g. "aws_". */
   prefix: string;
+  primaryResourceTypes?: string[];
   /** What the primary resources are called, e.g. { one: "bucket", many: "buckets" }. */
   noun: { one: string; many: string };
   unmappedMessage?: string;

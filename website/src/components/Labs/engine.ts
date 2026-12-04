@@ -57,7 +57,9 @@ export function evaluate(
   }
 
   // Every cloud whose resources appear in the template is checked with its own rule set.
-  const active = providers.filter((p) => model.resources.some((r) => r.type.startsWith(p.prefix))).map((p) => {
+  const active = providers.filter((p) => model.resources.some((r) => (
+    p.primaryResourceTypes ? r.mode === "resource" && p.primaryResourceTypes.includes(r.type) : r.type.startsWith(p.prefix)
+  ))).map((p) => {
     const view = p.build(model, settings);
     const selected = only && view.buckets.some((b) => b.res.address === only);
     // When one resource is selected, other clouds' per-resource rules have nothing in scope.

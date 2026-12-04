@@ -9,20 +9,24 @@ require("ts-node").register({ compilerOptions: { module: "CommonJS" } });
 const { evaluate } = require("../src/components/Labs/engine");
 const { oci } = require("../src/components/Labs/rules/object-storage");
 const { EXAMPLES } = require("../src/components/Labs/templates/object-storage/oci");
+const { OCI_SERVICE_RULES } = require("../src/components/Labs/rules/oci-services");
+const { OCI_SERVICE_EXAMPLES } = require("../src/components/Labs/templates/oci-services");
+const { BUILT_IN_TEMPLATES } = require("../src/components/Labs/templates");
 
 function readCatalog(directory) {
   return yaml.load(readFileSync(path.resolve(__dirname, "../../catalogs", directory, "controls.yaml"), "utf8"));
 }
 
-const objectStorage = readCatalog("storage/object");
-const importedIds = new Set(objectStorage.imports.flatMap(({ entries }) => entries.map((entry) => entry["reference-id"])));
-const controls = [
-  ...readCatalog("core/core").controls.filter(({ id }) => importedIds.has(id)),
-  ...objectStorage.controls,
-].map((control) => ({
-  ...control,
-  requirements: control["assessment-requirements"],
-}));
+function loadControls(directory) {
+  const catalog = readCatalog(directory);
+  const importedIds = new Set((catalog.imports ?? []).flatMap(({ entries }) => entries.map((entry) => entry["reference-id"])));
+  return [
+    ...readCatalog("core/core").controls.filter(({ id }) => importedIds.has(id)),
+    ...(catalog.controls ?? []),
+  ].map((control) => ({ ...control, requirements: control["assessment-requirements"] }));
+}
+
+const controls = loadControls("storage/object");
 const options = {
   tlps: ["tlp-clear", "tlp-green", "tlp-amber", "tlp-red"],
   settings: {
@@ -34,8 +38,8 @@ const options = {
   },
 };
 
-function requirements(code) {
-  const result = evaluate(code, controls, [oci], options);
+function requirements(code, selectedControls = controls, provider = oci) {
+  const result = evaluate(code, selectedControls, [provider], options);
   assert.equal(result.ok, true, result.error);
   return new Map(result.summary.results.flatMap(({ requirements }) => requirements.map((row) => [row.requirement.id, row])));
 }
@@ -133,4 +137,77 @@ test("retention declares configuration evidence without claiming bucket recovery
   expectStatus(results, "CCC.ObjStor.CN03.AR02", "warn", /lock time/);
   expectStatus(results, "CCC.ObjStor.CN04.AR01", "warn", /retention rule/);
   expectStatus(requirements(retention(hardened)), "CCC.ObjStor.CN04.AR01", "fail", /enabled versioning/);
+});
+
+const otherCatalogs = {
+  secrets: "crypto/secrets",
+  vpc: "networking/vpc",
+  logging: "management/logging",
+  "serverless-computing": "compute/serverless-computing",
+  "virtual-machines": "compute/virtual-machines",
+};
+
+function serviceRequirements(service, level, edit = (code) => code) {
+  const example = OCI_SERVICE_EXAMPLES[service].find((entry) => entry.example === level);
+  return requirements(edit(example.code), loadControls(otherCatalogs[service]), OCI_SERVICE_RULES[service]);
+}
+
+test("all six services expose three OCI templates and cover every current assessment requirement", () => {
+  assert.equal(BUILT_IN_TEMPLATES.filter(({ cloud }) => cloud === "oci").length, 18);
+  let count = controls.flatMap((control) => control.requirements).length;
+  for (const [service, directory] of Object.entries(otherCatalogs)) {
+    const ids = new Set(loadControls(directory).flatMap((control) => control.requirements.map(({ id }) => id)));
+    count += ids.size;
+    const provider = OCI_SERVICE_RULES[service];
+    for (const id of ids) assert.ok(provider.rules[id], `${service} is missing ${id}`);
+    assert.deepEqual(OCI_SERVICE_EXAMPLES[service].map(({ example }) => example), ["basic", "intermediate", "hardened"]);
+    for (const { example } of OCI_SERVICE_EXAMPLES[service]) {
+      const rows = serviceRequirements(service, example);
+      assert.deepEqual(new Set(rows.keys()), ids, service);
+      assert.ok([...rows.values()].some((row) => row.status !== "na"), service);
+    }
+  }
+  assert.equal(count, 187);
+});
+
+test("Vault checks declared rotation and replica location without certifying retrieval controls", () => {
+  expectStatus(serviceRequirements("secrets", "basic"), "CCC.SecMgmt.CN01.AR01", "manual");
+  expectStatus(serviceRequirements("secrets", "hardened"), "CCC.SecMgmt.CN01.AR01", "warn", /Scheduled Vault rotation/);
+  expectStatus(serviceRequirements("secrets", "hardened", (code) => code.replace(/(rotation_interval\s*=\s*)"(P30D)"/, '$1"P180D"')), "CCC.SecMgmt.CN01.AR01", "fail", /90-day limit/);
+  const replica = (code) => code.replace('secret_name    = "ccc-workshop-secret"', `secret_name = "ccc-workshop-secret"
+  replication_config {
+    replication_targets {
+      target_region = "us-ashburn-1"
+      target_key_id = var.key_id
+      target_vault_id = var.vault_id
+    }
+  }`);
+  expectStatus(serviceRequirements("secrets", "basic", replica), "CCC.SecMgmt.CN02.AR01", "fail", /us-ashburn-1/);
+});
+
+test("VCN checks public VNIC defaults and distinguishes flow log configuration from delivery", () => {
+  expectStatus(serviceRequirements("vpc", "basic"), "CCC.VPC.CN02.AR01", "fail", /permits public IP/);
+  expectStatus(serviceRequirements("vpc", "intermediate"), "CCC.VPC.CN02.AR01", "warn", /prohibit public VNIC/);
+  expectStatus(serviceRequirements("vpc", "hardened"), "CCC.VPC.CN04.AR01", "warn", /1\/1 declared subnets/);
+  expectStatus(serviceRequirements("vpc", "hardened", (code) => code.replace(/(is_enabled\s*=) true/, "$1 false")), "CCC.VPC.CN04.AR01", "manual");
+});
+
+test("Logging only credits retention coverage for a linked archive", () => {
+  expectStatus(serviceRequirements("logging", "intermediate"), "CCC.Logging.CN02.AR01", "fail", /180-day search window/);
+  expectStatus(serviceRequirements("logging", "hardened"), "CCC.Logging.CN02.AR01", "warn", /linked archive declares/);
+  expectStatus(serviceRequirements("logging", "hardened", (code) => code.replace("log_id         = oci_logging_log.workshop.id", 'log_id = "unrelated"')), "CCC.Logging.CN02.AR01", "fail");
+  expectStatus(serviceRequirements("logging", "hardened", (code) => code.replace("NoPublicAccess", "ObjectRead")), "CCC.Logging.CN05.AR01", "fail", /anonymous reads/);
+});
+
+test("Functions identifies the private route and per-IP limit for the specific function", () => {
+  expectStatus(serviceRequirements("serverless-computing", "basic"), "CCC.SvlsComp.CN01.AR01", "manual");
+  expectStatus(serviceRequirements("serverless-computing", "intermediate"), "CCC.SvlsComp.CN01.AR01", "warn", /direct Functions invoke endpoint/);
+  expectStatus(serviceRequirements("serverless-computing", "hardened"), "CCC.SvlsComp.CN02.AR01", "warn", /10 requests per second per client IP/);
+  expectStatus(serviceRequirements("serverless-computing", "hardened", (code) => code.replace("CLIENT_IP", "TOTAL")), "CCC.SvlsComp.CN02.AR01", "manual");
+});
+
+test("Compute distinguishes OCI-managed boot encryption from a declared customer-managed key", () => {
+  expectStatus(serviceRequirements("virtual-machines", "basic"), "CCC.Core.CN11.AR03", "fail", /Oracle-managed/);
+  expectStatus(serviceRequirements("virtual-machines", "hardened"), "CCC.Core.CN11.AR03", "warn", /Vault key expression/);
+  expectStatus(serviceRequirements("virtual-machines", "intermediate"), "CCC.Core.CN05.AR05", "warn", /without a public IP/);
 });
