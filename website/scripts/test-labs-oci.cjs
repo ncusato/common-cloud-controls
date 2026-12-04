@@ -38,8 +38,8 @@ const options = {
   },
 };
 
-function requirements(code, selectedControls = controls, provider = oci) {
-  const result = evaluate(code, selectedControls, [provider], options);
+function requirements(code, selectedControls = controls, provider = oci, evaluationOptions = options) {
+  const result = evaluate(code, selectedControls, [provider], evaluationOptions);
   assert.equal(result.ok, true, result.error);
   return new Map(result.summary.results.flatMap(({ requirements }) => requirements.map((row) => [row.requirement.id, row])));
 }
@@ -153,7 +153,8 @@ function serviceRequirements(service, level, edit = (code) => code) {
 }
 
 test("all six services expose three OCI templates and cover every current assessment requirement", () => {
-  assert.equal(BUILT_IN_TEMPLATES.filter(({ cloud }) => cloud === "oci").length, 18);
+  const hardeningLevels = ["basic", "intermediate", "hardened"];
+  assert.equal(BUILT_IN_TEMPLATES.filter(({ cloud, example }) => cloud === "oci" && hardeningLevels.includes(example)).length, 18);
   let count = controls.flatMap((control) => control.requirements).length;
   for (const [service, directory] of Object.entries(otherCatalogs)) {
     const ids = new Set(loadControls(directory).flatMap((control) => control.requirements.map(({ id }) => id)));
@@ -168,6 +169,46 @@ test("all six services expose three OCI templates and cover every current assess
     }
   }
   assert.equal(count, 187);
+});
+
+test("OCI Object Storage includes the same scenario choices and identifies its Terraform fixture", () => {
+  const templates = BUILT_IN_TEMPLATES.filter(({ cloud, service }) => cloud === "oci" && service === "object-storage");
+  assert.deepEqual(templates.map(({ example }) => example), ["basic", "intermediate", "hardened", "public", "replicated", "datalake", "fixture"]);
+  assert.equal(templates.find(({ example }) => example === "fixture").title, "OCI Terraform test fixture");
+});
+
+function scenario(id) {
+  return EXAMPLES.find(({ example }) => example === id).code;
+}
+
+test("the OCI public website scenario exposes the sample object and flags public access", () => {
+  const code = scenario("public");
+  assert.match(code, /object\s*= "index.html"/);
+  expectStatus(requirements(code), "CCC.ObjStor.CN09.AR01", "fail", /anonymous reads/);
+});
+
+test("the OCI replication scenario responds to the trusted-region setting", () => {
+  const code = scenario("replicated");
+  expectStatus(requirements(code), "CCC.Core.CN10.AR01", "fail", /us-ashburn-1/);
+  const bothRegions = { ...options, settings: { ...options.settings, trustedRegions: ["us-phoenix-1", "us-ashburn-1"] } };
+  expectStatus(requirements(code, controls, oci, bothRegions), "CCC.Core.CN10.AR01", "warn", /declared replication destinations/i);
+});
+
+test("the OCI data lake supports independent bucket evidence", () => {
+  const code = scenario("datalake");
+  const subject = (name) => ({ ...options, subject: `oci_objectstorage_bucket.${name}` });
+  expectStatus(requirements(code, controls, oci, subject("raw")), "CCC.ObjStor.CN05.AR01", "pass");
+  expectStatus(requirements(code, controls, oci, subject("curated")), "CCC.ObjStor.CN01.AR04", "warn", /Vault key expression/);
+  expectStatus(requirements(code, controls, oci, subject("archive")), "CCC.ObjStor.CN05.AR01", "fail", /Disabled/);
+  expectStatus(requirements(code, controls, oci, subject("archive")), "CCC.ObjStor.CN10.AR01", "warn", /declared lifecycle rules/);
+});
+
+test("the OCI Terraform fixture declares a private versioned bucket and linked read and write logs", () => {
+  const results = requirements(scenario("fixture"));
+  expectStatus(results, "CCC.ObjStor.CN05.AR01", "pass");
+  expectStatus(results, "CCC.ObjStor.CN09.AR01", "warn", /explicitly declares NoPublicAccess/);
+  expectStatus(results, "CCC.Core.CN04.AR02", "warn", /enabled Object Storage write log/);
+  expectStatus(results, "CCC.Core.CN04.AR03", "warn", /enabled Object Storage read log/);
 });
 
 test("Vault checks declared rotation and replica location without certifying retrieval controls", () => {

@@ -10,6 +10,7 @@ import { OCI_SERVICE_EXAMPLES } from "./oci-services";
 /** One cloud's variant of an example, before it's turned into a LabsTemplate. */
 export interface ExampleSource {
   example: string;
+  title?: string;
   description: string;
   code: string;
 }
@@ -70,7 +71,7 @@ export const BUILT_IN_TEMPLATES: LabsTemplate[] = SERVICES.flatMap(({ id: servic
       service,
       cloud,
       example: s.example,
-      title: exampleTitle(s.example),
+      title: s.title ?? exampleTitle(s.example),
       description: s.description,
       code: s.code,
     })),
