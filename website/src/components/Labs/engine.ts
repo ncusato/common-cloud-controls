@@ -80,7 +80,7 @@ export function evaluate(
         const rule = p.rules[requirement.id];
         const subject = multi ? p.label : undefined;
         if (!rule) {
-          evidence.push({ status: "manual", subject, message: LIVE_ONLY });
+          evidence.push({ status: "manual", subject, message: p.unmappedMessage ?? LIVE_ONLY });
           continue;
         }
         automated = true;
@@ -89,7 +89,7 @@ export function evaluate(
         else evidence.push({ status: "na", subject, message: `No ${p.label} ${p.noun.many} in this template.` });
       }
       if (!evidence.length) {
-        evidence.push(active.length ? { status: "manual", message: LIVE_ONLY } : { status: "na", message: "No AWS, Azure or Google Cloud resources in this template." });
+        evidence.push(active.length ? { status: "manual", message: LIVE_ONLY } : { status: "na", message: "No resources from a cloud supported for this service were found." });
       }
       const status = worst(evidence.map((e) => e.status));
       counts[status]++;

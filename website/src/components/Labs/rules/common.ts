@@ -34,6 +34,7 @@ export interface ProviderRules<B extends BaseBucket = BaseBucket, T extends Base
   prefix: string;
   /** What the primary resources are called, e.g. { one: "bucket", many: "buckets" }. */
   noun: { one: string; many: string };
+  unmappedMessage?: string;
   build(model: TfModel, settings: LabsSettings): T;
   rules: Record<string, Rule<B, T>>;
 }

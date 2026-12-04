@@ -15,7 +15,7 @@ const all = (m: CloudRules) => [m.aws, m.azure, m.gcp] as ProviderRules[];
  * service's rule sets whose resources it declares.
  */
 export const SERVICE_RULES: Record<ServiceId, ProviderRules[]> = {
-  "object-storage": all(objectStorage),
+  "object-storage": [...all(objectStorage), objectStorage.oci],
   secrets: all(secrets),
   vpc: all(vpc),
   logging: all(logging),

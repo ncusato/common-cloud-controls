@@ -17,11 +17,13 @@ export const CLOUDS: { id: CloudId; label: string }[] = [
   { id: "aws", label: "AWS" },
   { id: "azure", label: "Azure" },
   { id: "gcp", label: "Google Cloud" },
+  { id: "oci", label: "OCI" },
 ];
 
 /** The services the playground covers, with the product that implements each on every cloud. */
-export const SERVICES: { id: ServiceId; label: string; products: Record<CloudId, string> }[] = [
-  { id: "object-storage", label: "Object Storage", products: { aws: "Amazon S3", azure: "Azure Blob Storage", gcp: "Cloud Storage" } },
+type Products = Record<Exclude<CloudId, "oci">, string> & Partial<Record<"oci", string>>;
+export const SERVICES: { id: ServiceId; label: string; products: Products }[] = [
+  { id: "object-storage", label: "Object Storage", products: { aws: "Amazon S3", azure: "Azure Blob Storage", gcp: "Cloud Storage", oci: "OCI Object Storage" } },
   { id: "secrets", label: "Secret Management", products: { aws: "AWS Secrets Manager", azure: "Azure Key Vault", gcp: "Secret Manager" } },
   { id: "vpc", label: "Virtual Private Cloud", products: { aws: "Amazon VPC", azure: "Azure Virtual Network", gcp: "VPC network" } },
   { id: "logging", label: "Logging", products: { aws: "CloudTrail & CloudWatch Logs", azure: "Azure Monitor", gcp: "Cloud Logging" } },
@@ -30,7 +32,7 @@ export const SERVICES: { id: ServiceId; label: string; products: Record<CloudId,
 ];
 
 /**
- * Every service has the three hardening levels on every cloud, so switching cloud or
+ * Every supported service and cloud pair has the three hardening levels, so switching cloud or
  * service keeps the same level. Some services add scenarios; the CCC integration
  * fixtures ("fixture") are added at build time by src/plugin/labs.
  */
@@ -44,11 +46,11 @@ export const EXAMPLES: { id: string; title: string; group: "level" | "scenario" 
   { id: "fixture", title: "CCC integration fixture", group: "scenario" },
 ];
 
-type CloudExamples = Record<CloudId, ExampleSource[]>;
+type CloudExamples = Partial<Record<CloudId, ExampleSource[]>>;
 const asCloud = (m: { EXAMPLES: ExampleSource[] }[]): CloudExamples => ({ aws: m[0].EXAMPLES, azure: m[1].EXAMPLES, gcp: m[2].EXAMPLES });
 
 const SOURCES: Record<ServiceId, CloudExamples> = {
-  "object-storage": asCloud([objectStorage.aws, objectStorage.azure, objectStorage.gcp]),
+  "object-storage": { ...asCloud([objectStorage.aws, objectStorage.azure, objectStorage.gcp]), oci: objectStorage.oci.EXAMPLES },
   secrets: asCloud([secrets.aws, secrets.azure, secrets.gcp]),
   vpc: asCloud([vpc.aws, vpc.azure, vpc.gcp]),
   logging: asCloud([logging.aws, logging.azure, logging.gcp]),
@@ -60,7 +62,7 @@ export const exampleTitle = (id: string) => EXAMPLES.find((e) => e.id === id)?.t
 
 export const BUILT_IN_TEMPLATES: LabsTemplate[] = SERVICES.flatMap(({ id: service }) =>
   CLOUDS.flatMap(({ id: cloud }) =>
-    SOURCES[service][cloud].map((s) => ({
+    (SOURCES[service][cloud] ?? []).map((s) => ({
       id: `${service}/${cloud}-${s.example}`,
       service,
       cloud,

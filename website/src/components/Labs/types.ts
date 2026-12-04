@@ -1,6 +1,6 @@
 /** Shared types for the Labs playground. Data is produced at build time by src/plugin/labs. */
 
-export type CloudId = "aws" | "azure" | "gcp";
+export type CloudId = "aws" | "azure" | "gcp" | "oci";
 
 /** CCC services the playground can check, named after their test-fixture folders. */
 export type ServiceId = "object-storage" | "secrets" | "vpc" | "logging" | "serverless-computing" | "virtual-machines";
