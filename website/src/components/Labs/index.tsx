@@ -33,6 +33,8 @@ const DEFAULT_SETTINGS: LabsSettings = {
     "europe-west1",
     "europe-west2",
     "us-east1",
+    // OCI
+    "us-phoenix-1",
   ],
   approvedStorageClasses: [
     // AWS
