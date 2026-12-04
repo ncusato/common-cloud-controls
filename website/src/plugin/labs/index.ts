@@ -27,9 +27,10 @@ const SERVICES: { id: ServiceId; catalog: string; features?: string; fixtureModu
   { id: "virtual-machines", catalog: "catalogs/compute/virtual-machines", features: "virtual-machines", fixtureModules: ["virtual-machines"] },
 ];
 
-const CLOUD_IDS: CloudId[] = ["aws", "azure", "gcp"];
+type FixtureCloudId = Exclude<CloudId, "oci">;
+const CLOUD_IDS: FixtureCloudId[] = ["aws", "azure", "gcp"];
 
-const PROVIDER_BLOCKS: Record<CloudId, string> = {
+const PROVIDER_BLOCKS: Record<FixtureCloudId, string> = {
   aws: `provider "aws" {
   region = var.region
 }
@@ -46,14 +47,14 @@ const PROVIDER_BLOCKS: Record<CloudId, string> = {
 };
 
 /** Values the root module passes to the fixture modules (or its own variable defaults). */
-const ROOT_VALUES: Record<CloudId, Record<string, string>> = {
+const ROOT_VALUES: Record<FixtureCloudId, Record<string, string>> = {
   aws: { region: "us-east-1" },
   azure: { location: "westus2", resource_group: "finos-ccc-integration", key_vault_name: "finoscccintkvsec", unauthorized_region: "westeurope" },
   gcp: { region: "us-central1", zone: "us-central1-a", unauthorized_region: "europe-west1" },
 };
 
 /** In the root module, these module inputs receive another module's outputs; inline them when both modules are shown. */
-const WIRING: Record<CloudId, [RegExp, string][]> = {
+const WIRING: Record<FixtureCloudId, [RegExp, string][]> = {
   aws: [[/var\.bucket_arn\b/g, "aws_s3_bucket.main.arn"]],
   azure: [[/var\.storage_account_id\b/g, "azurerm_storage_account.main.id"]],
   gcp: [],
@@ -149,7 +150,7 @@ function buildService(repoRoot: string, svc: (typeof SERVICES)[number], core: Ra
   };
 }
 
-const fixtureFile = (cloud: CloudId, module: string, file: string) => `${FIXTURE_ROOT}/${cloud}/modules/${module}/${file}`;
+const fixtureFile = (cloud: FixtureCloudId, module: string, file: string) => `${FIXTURE_ROOT}/${cloud}/modules/${module}/${file}`;
 
 /** A variable's literal default in a module's variables.tf, if it has a simple one. */
 function moduleDefault(variablesTf: string, name: string): string | undefined {
@@ -162,7 +163,7 @@ function moduleDefault(variablesTf: string, name: string): string | undefined {
  * input is declared as a variable, with the value the root module passes in where it's a
  * literal, so the playground can resolve locations; module-to-module wiring is inlined.
  */
-function buildFixture(repoRoot: string, svc: (typeof SERVICES)[number], cloud: CloudId): LabsTemplate | undefined {
+function buildFixture(repoRoot: string, svc: (typeof SERVICES)[number], cloud: FixtureCloudId): LabsTemplate | undefined {
   const read = (f: string) => {
     const full = path.join(repoRoot, f);
     return fs.existsSync(full) ? fs.readFileSync(full, "utf8").replace(/\r\n?/g, "\n").trim() : undefined;

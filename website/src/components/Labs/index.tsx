@@ -33,6 +33,8 @@ const DEFAULT_SETTINGS: LabsSettings = {
     "europe-west1",
     "europe-west2",
     "us-east1",
+    // OCI
+    "us-phoenix-1",
   ],
   approvedStorageClasses: [
     // AWS
@@ -215,7 +217,7 @@ export default function LabsPage({ data }: { data: LabsData }): ReactNode {
   const reveal = useCallback((line: number) => editorRef.current?.revealLine(line), []);
 
   return (
-    <Layout title="Labs" description="Edit Terraform for AWS, Azure or Google Cloud in your browser and see which CCC controls it satisfies.">
+    <Layout title="Labs" description="Edit Terraform for AWS, Azure, Google Cloud or OCI in your browser and see which CCC controls it satisfies.">
       <main className={styles.page}>
         <header className={styles.hero}>
           <p className={styles.eyebrow}>Labs · Experimental</p>
